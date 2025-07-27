@@ -4,6 +4,9 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { submitQuizAttempt } from '@/app/courses/actions';
+import YouTubePlayer from '@/components/YouTubePlayer';
+import { parseTimeRange, cleanExplanation, getTimeRangeDisplay } from '@/lib/timeUtils';
+import { getVideoConfig, parseQuizPath } from '@/config/videoMappings';
 
 interface Question {
   problem_numer: number;
@@ -24,6 +27,7 @@ interface QuizPageProps {
     title: string;
     description: string | null;
     course_id: number;
+    file_path?: string;
   };
   questions: Question[];
   courseName: string;
@@ -31,6 +35,13 @@ interface QuizPageProps {
 
 export default function QuizPage({ quiz, questions, courseName }: QuizPageProps) {
   const router = useRouter();
+  
+  // 获取视频配置
+  const videoConfig = quiz.file_path ? (() => {
+    const pathInfo = parseQuizPath(quiz.file_path);
+    return pathInfo ? getVideoConfig(pathInfo.courseCode, pathInfo.week) : null;
+  })() : null;
+  
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<string[]>(new Array(questions.length).fill(''));
   const [isFinished, setIsFinished] = useState(false);
@@ -219,9 +230,40 @@ export default function QuizPage({ quiz, questions, courseName }: QuizPageProps)
                            {isCorrect ? '✓ 回答正确' : '✗ 回答错误'}
                          </span>
                        </div>
-                       <p className="text-gray-700 text-sm">
-                         <strong>解析:</strong> {question.explaination}
+                       <p className="text-gray-700 text-sm mb-3">
+                         <strong>解析:</strong> {cleanExplanation(question.explaination)}
                        </p>
+                       
+                       {/* YouTube Video Player */}
+                       {videoConfig && (() => {
+                         const timeRange = parseTimeRange(question.explaination);
+                         const timeDisplay = getTimeRangeDisplay(question.explaination);
+                         return timeRange && timeDisplay ? (
+                           <div className="mt-3">
+                             <div className="flex items-center gap-2 mb-3">
+                               <div className="flex items-center gap-1">
+                                 <svg className="w-4 h-4 text-red-600" fill="currentColor" viewBox="0 0 24 24">
+                                   <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                                 </svg>
+                                 <span className="text-sm font-medium text-gray-700">相关视频片段</span>
+                               </div>
+                               <div className="flex items-center bg-gray-100 px-2 py-1 rounded-full">
+                                 <svg className="w-3 h-3 text-gray-500 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                   <circle cx="12" cy="12" r="10"/>
+                                   <polyline points="12,6 12,12 16,14"/>
+                                 </svg>
+                                 <span className="text-xs font-mono text-gray-600">{timeDisplay}</span>
+                               </div>
+                             </div>
+                             <YouTubePlayer 
+                               videoId={videoConfig.videoId}
+                               startTime={timeRange.startTime}
+                               endTime={timeRange.endTime}
+                               timeDisplay={timeDisplay}
+                             />
+                           </div>
+                         ) : null;
+                       })()}
                      </div>
                    </div>
                  );
@@ -345,9 +387,40 @@ export default function QuizPage({ quiz, questions, courseName }: QuizPageProps)
                       : '❌ 回答错误'}
                   </span>
                 </div>
-                <p className="text-gray-700">
-                  <strong>解析：</strong>{currentQuestion.explaination}
+                <p className="text-gray-700 mb-4">
+                  <strong>解析：</strong>{cleanExplanation(currentQuestion.explaination)}
                 </p>
+                
+                {/* YouTube Video Player */}
+                {videoConfig && (() => {
+                  const timeRange = parseTimeRange(currentQuestion.explaination);
+                  const timeDisplay = getTimeRangeDisplay(currentQuestion.explaination);
+                  return timeRange && timeDisplay ? (
+                    <div className="mt-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <div className="flex items-center gap-1">
+                          <svg className="w-4 h-4 text-red-600" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                          </svg>
+                          <span className="text-sm font-medium text-gray-700">相关视频片段</span>
+                        </div>
+                        <div className="flex items-center bg-blue-50 px-2 py-1 rounded-full border border-blue-200">
+                          <svg className="w-3 h-3 text-blue-500 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="10"/>
+                            <polyline points="12,6 12,12 16,14"/>
+                          </svg>
+                          <span className="text-xs font-mono text-blue-700 font-medium">{timeDisplay}</span>
+                        </div>
+                      </div>
+                      <YouTubePlayer 
+                        videoId={videoConfig.videoId}
+                        startTime={timeRange.startTime}
+                        endTime={timeRange.endTime}
+                        timeDisplay={timeDisplay}
+                      />
+                    </div>
+                  ) : null;
+                })()}
               </div>
             </div>
           )}
