@@ -97,18 +97,61 @@ export default function QuizPage({ quiz, questions, courseName }: QuizPageProps)
       }
     });
 
+    // 保存到本地存储作为备份
+    const quizResult = {
+      quizId: quiz.id,
+      score,
+      selectedAnswers,
+      completedAt: new Date().toISOString(),
+      questions: questions.map(q => ({
+        problem_numer: q.problem_numer,
+        question: q.question,
+        options: q.options,
+        answer: q.answer,
+        explaination: q.explaination
+      }))
+    };
+    
+    try {
+      localStorage.setItem(`quiz_result_${quiz.id}`, JSON.stringify(quizResult));
+      console.log('Quiz result saved to localStorage');
+    } catch (error) {
+      console.warn('Failed to save quiz result to localStorage:', error);
+    }
+
     // Submit to database
-    const result = await submitQuizAttempt(quiz.id, score);
+    const result = await submitQuizAttempt(quiz.id, score, selectedAnswers);
     
     if (result.success) {
-      setFinalScore(score);
-      setIsFinished(true);
+      // 跳转到结果页面，标记为首次查看
+      router.push(`/quiz/${quiz.id}/result?firstView=true`);
+    } else {
+      console.error('Failed to submit quiz attempt:', result.error);
+      // 即使数据库提交失败，也跳转到结果页面，使用本地缓存
+      router.push(`/quiz/${quiz.id}/result?firstView=true`);
     }
     
     setIsSubmitting(false);
   };
 
   const handleBackToCourse = () => {
+    router.push(`/courses/${quiz.course_id}`);
+  };
+
+  const handleExitQuiz = () => {
+    // 确认是否要退出测验
+    if (selectedAnswers.some(answer => answer)) {
+      const confirmed = confirm('您已经开始答题，确定要退出测验吗？未保存的答案将会丢失。');
+      if (!confirmed) return;
+    }
+    
+    // 清理本地存储中的临时数据
+    try {
+      localStorage.removeItem(`quiz_temp_${quiz.id}`);
+    } catch (error) {
+      console.warn('Failed to clear temporary quiz data:', error);
+    }
+    
     router.push(`/courses/${quiz.course_id}`);
   };
 
@@ -153,9 +196,14 @@ export default function QuizPage({ quiz, questions, courseName }: QuizPageProps)
             </div>
 
             <div className="flex justify-between">
-              <Button onClick={() => setShowReview(false)} variant="outline">
-                继续答题
-              </Button>
+              <div className="flex gap-2">
+                <Button onClick={() => setShowReview(false)} variant="outline">
+                  继续答题
+                </Button>
+                <Button onClick={handleExitQuiz} variant="ghost" size="sm">
+                  退出测验
+                </Button>
+              </div>
               <Button 
                 onClick={handleSubmit}
                 disabled={isSubmitting || selectedAnswers.some(answer => !answer)}
@@ -169,117 +217,6 @@ export default function QuizPage({ quiz, questions, courseName }: QuizPageProps)
     );
   }
 
-  // Results view
-  if (isFinished && finalScore !== null) {
-    return (
-      <div className="min-h-screen bg-gray-50 py-8">
-        <div className="max-w-4xl mx-auto px-4">
-          <div className="bg-white rounded-lg shadow-sm p-8">
-            <div className="text-center mb-8">
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">测验完成！</h1>
-              <p className="text-xl text-gray-600 mb-4">
-                你的得分: <span className="font-bold text-blue-600">{finalScore}/{questions.length}</span>
-              </p>
-              <p className="text-gray-500">
-                正确率: {Math.round((finalScore / questions.length) * 100)}%
-              </p>
-            </div>
-
-            <div className="space-y-6 mb-8">
-              <h2 className="text-xl font-bold text-gray-900">答案解析</h2>
-                             {questions.map((question, index) => {
-                 const userAnswer = selectedAnswers[index];
-                 const isCorrect = userAnswer === question.answer;
-                 const optionEntries = Object.entries(question.options);
-                 
-                 return (
-                   <div key={question.problem_numer} className="border rounded-lg p-6">
-                     <div className="mb-4">
-                       <h3 className="font-semibold text-gray-900 mb-2">
-                         问题 {question.problem_numer}: {question.question}
-                       </h3>
-                       <div className="grid grid-cols-1 gap-2">
-                         {optionEntries.map(([optionLetter, option]) => {
-                           const isUserAnswer = userAnswer === optionLetter;
-                           const isCorrectAnswer = question.answer === optionLetter;
-                           
-                           return (
-                             <div 
-                               key={optionLetter}
-                               className={`p-3 rounded-lg border ${
-                                 isCorrectAnswer 
-                                   ? 'border-green-500 bg-green-50 text-green-800'
-                                   : isUserAnswer 
-                                     ? 'border-red-500 bg-red-50 text-red-800'
-                                     : 'border-gray-200 bg-gray-50'
-                               }`}
-                             >
-                               <span className="font-medium">{optionLetter}. </span>
-                               {option}
-                               {isCorrectAnswer && <span className="ml-2 text-green-600">✓ 正确答案</span>}
-                               {isUserAnswer && !isCorrectAnswer && <span className="ml-2 text-red-600">✗ 你的答案</span>}
-                             </div>
-                           );
-                         })}
-                       </div>
-                     </div>
-                     
-                     <div className={`p-4 rounded-lg ${isCorrect ? 'bg-green-50' : 'bg-red-50'}`}>
-                       <div className="flex items-center gap-2 mb-2">
-                         <span className={`font-medium ${isCorrect ? 'text-green-800' : 'text-red-800'}`}>
-                           {isCorrect ? '✓ 回答正确' : '✗ 回答错误'}
-                         </span>
-                       </div>
-                       <p className="text-gray-700 text-sm mb-3">
-                         <strong>解析:</strong> {cleanExplanation(question.explaination)}
-                       </p>
-                       
-                       {/* YouTube Video Player */}
-                       {videoConfig && (() => {
-                         const timeRange = parseTimeRange(question.explaination);
-                         const timeDisplay = getTimeRangeDisplay(question.explaination);
-                         return timeRange && timeDisplay ? (
-                           <div className="mt-3">
-                             <div className="flex items-center gap-2 mb-3">
-                               <div className="flex items-center gap-1">
-                                 <svg className="w-4 h-4 text-red-600" fill="currentColor" viewBox="0 0 24 24">
-                                   <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-                                 </svg>
-                                 <span className="text-sm font-medium text-gray-700">相关视频片段</span>
-                               </div>
-                               <div className="flex items-center bg-gray-100 px-2 py-1 rounded-full">
-                                 <svg className="w-3 h-3 text-gray-500 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                   <circle cx="12" cy="12" r="10"/>
-                                   <polyline points="12,6 12,12 16,14"/>
-                                 </svg>
-                                 <span className="text-xs font-mono text-gray-600">{timeDisplay}</span>
-                               </div>
-                             </div>
-                             <YouTubePlayer 
-                               videoId={videoConfig.videoId}
-                               startTime={timeRange.startTime}
-                               endTime={timeRange.endTime}
-                               timeDisplay={timeDisplay}
-                             />
-                           </div>
-                         ) : null;
-                       })()}
-                     </div>
-                   </div>
-                 );
-               })}
-            </div>
-
-            <div className="flex justify-center">
-              <Button onClick={handleBackToCourse}>
-                返回课程
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   // Quiz taking view
   return (
@@ -289,7 +226,7 @@ export default function QuizPage({ quiz, questions, courseName }: QuizPageProps)
           <div className="mb-6">
             <div className="flex justify-between items-center mb-4">
               <h1 className="text-2xl font-bold text-gray-900">{quiz.title}</h1>
-              <Button onClick={handleBackToCourse} variant="outline" size="sm">
+              <Button onClick={handleExitQuiz} variant="outline" size="sm">
                 退出测验
               </Button>
             </div>
@@ -325,7 +262,7 @@ export default function QuizPage({ quiz, questions, courseName }: QuizPageProps)
                    <button
                      key={optionLetter}
                      onClick={() => handleAnswerSelect(optionLetter)}
-                     className={`w-full text-left p-4 rounded-lg border-2 transition-colors ${
+                     className={`w-full text-left p-4 rounded-lg border-2 transition-colors cursor-pointer ${
                        isSelected
                          ? 'border-blue-500 bg-blue-50 text-blue-900'
                          : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'

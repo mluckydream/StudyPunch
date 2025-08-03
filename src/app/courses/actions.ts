@@ -79,6 +79,11 @@ export async function getCourse(courseId: number) {
       if (quiz.file_path) {
         const questions = await getQuizQuestions(quiz.file_path);
         totalQuestions = questions ? questions.length : 0;
+        if (!questions) {
+          console.warn(`Failed to load questions for quiz ${quiz.id} with file_path: ${quiz.file_path}`);
+        }
+      } else {
+        console.warn(`Quiz ${quiz.id} ('${quiz.title}') has no file_path specified`);
       }
       quizzesWithAttempts.push({
         ...quiz,
@@ -112,14 +117,21 @@ export async function getCourse(courseId: number) {
   return { course, items: allItems, punches: punchesWithStatus, quizzes: quizzesWithAttempts };
 }
 
-export async function getQuizQuestions(filePath: string) {
+export async function getQuizQuestions(filePath: string | null) {
   noStore();
+  
+  // Handle null or empty file paths
+  if (!filePath || filePath.trim() === '') {
+    console.error('Quiz file path is null or empty');
+    return null;
+  }
+  
   try {
     const fullPath = path.join(process.cwd(), filePath);
     const data = await fs.readFile(fullPath, 'utf8');
     return JSON.parse(data);
   } catch (error) {
-    console.error('Failed to load quiz data from local path:', error);
+    console.error('Failed to load quiz data from local path:', filePath, error);
     return null;
   }
 }

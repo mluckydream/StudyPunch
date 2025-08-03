@@ -44,7 +44,13 @@ export default function TaskCard({ item, courseName }: TaskCardProps) {
   };
 
   const handleQuizClick = () => {
+    // 跳转到测试页面
     router.push(`/quiz/${item.id}`);
+  };
+
+  const handleQuizReviewClick = () => {
+    // 跳转到测验历史记录页面
+    router.push(`/quiz/${item.id}/history`);
   };
 
   // For quiz cards
@@ -82,10 +88,19 @@ export default function TaskCard({ item, courseName }: TaskCardProps) {
                 <p className="text-xs text-gray-500 mt-1">Attempts: {attemptCount}</p>
               )}
             </div>
-            <div className="ml-4">
-              <Button onClick={handleQuizClick} variant="outline">
+            <div className="ml-4 flex gap-2">
+              <Button onClick={handleQuizClick} variant="default">
                 {highestScore !== null ? '重新测验' : '开始测验'}
               </Button>
+              {highestScore !== null && (
+                <Button 
+                  onClick={handleQuizReviewClick} 
+                  variant="outline"
+                  size="sm"
+                >
+                  测验历史
+                </Button>
+              )}
             </div>
           </div>
         </div>
